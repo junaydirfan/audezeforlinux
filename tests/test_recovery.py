@@ -413,6 +413,26 @@ class CliAndDoctorTests(unittest.TestCase):
             old.flush()
             self.assertFalse(system.udev_rule_allows_reset(old.name))
 
+    def test_root_only_rule_is_reported_as_unreadable_not_out_of_date(self):
+        # Issue #11: older setup-udev installed the rule 0600, so doctor (run as the user) couldn't read it
+        with tempfile.NamedTemporaryFile("w", suffix=".rules") as rule, \
+                mock.patch.object(system, "UDEV_DEST_PATH", rule.name), \
+                mock.patch.object(system.os, "access", side_effect=lambda p, m: p != rule.name), \
+                mock.patch("maxwell2.transport.list_maxwell_devices", return_value=[]), \
+                mock.patch("maxwell2.events.recent_events", return_value=[]), \
+                mock.patch.object(system.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            udev = system.run_doctor()["udev_rule"]
+        self.assertFalse(udev["status"])
+        self.assertIn("only root can read it", udev["detail"])
+        self.assertIn(f"sudo chmod 644 {rule.name}", udev["advice"])
+
+    def test_setup_udev_installs_a_world_readable_rule(self):
+        with mock.patch.object(system.os, "geteuid", return_value=1000), \
+                mock.patch.object(system.os, "system", return_value=0) as run:
+            ok, _ = system.setup_udev()
+        self.assertTrue(ok)
+        self.assertIn(f"sudo install -m 644 ", run.call_args[0][0])
+
     def test_describe_event(self):
         self.assertIn("reset, fixed", system.describe_event(
             {"time": "2026-11-08T08:30:00-0500", "event": "dongle_silent", "action": "reset", "recovered": True}))

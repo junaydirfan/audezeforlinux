@@ -198,13 +198,15 @@ Checks if flash has space for an 844-byte coefficient block.
 
 #### 1. UI Slider Record Layout (`0xEF00 + slot`) [CONFIRMED]
 Total length: 185 bytes (5-byte header + 10 bands $\times$ 18 bytes):
-- **Header**: 5 bytes.
+- **Header**: 5 bytes, `01 00 00 00 00`.
 - **10 Filter Bands** (each 18 bytes, little-endian):
-  - `Offset 0..1`: Band tag (`u16`, 0..9)
+  - `Offset 0..1`: Band tag (`u16`, `0x0201` on every band)
   - `Offset 2..5`: Center frequency in Hz $\times$ 100 (`i32`, e.g. 100000 for 1000 Hz)
   - `Offset 6..9`: Gain in dB $\times$ 100 (`i32`, e.g. +300 for +3.0 dB, -450 for -4.5 dB)
-  - `Offset 10..13`: Q / bandwidth $\times$ 100 (`i32`, e.g. 141 for Q=1.41)
-  - `Offset 14..17`: Reserved (`i32`)
+  - `Offset 10..13`: Bandwidth in Hz $\times$ 100 (`i32`, f/2, e.g. 50000 for the 1 kHz band)
+  - `Offset 14..17`: Filter Q $\times$ 100 (`i32`, `200` for Q = 2)
+
+The factory flat records (read from 3329:4B2E) have exactly this layout, and audezeforlinux writes it byte for byte. Versions before 2026-12 wrote `0` in the Q field.
 
 Standard 10 Graphic Bands:
 1. 32 Hz
@@ -240,3 +242,7 @@ Each word is a signed 24-bit value stored in 4 bytes as `mid hi 00 lo`. For exam
 The stages are RBJ peaking filters at the 10 graphic band centers with Q = 2. The slider record's `q` field is the bandwidth in Hz (f/2), not the filter Q. In a flat record, stage 0's numerator is scaled by 1/1.19 and the gain word is 1.19, so the net level is 0 dB. Curves that boost must be lowered as a whole, and numerators that overflow the word range are scaled down and made up in the gain word.
 
 Other keys seen on Maxwell 2: `0xE42A` is an 844-byte non-flat curve, and `0xE429` and `0xE42B` are 124-byte one-stage records in the same format. Their purpose is unknown, and they don't change with the active preset. The factory presets' filters are not in this key range.
+
+`0xE42A` is the only curve on the headset that Audeze designed, so it shows their conventions. At 48 kHz it has a 2nd-order high-pass and 9 cut-only peaking stages at free frequencies with Q between 1.0 and 2.35. Its gain word lowers the whole curve so the loudest point sits at about 0 dB (+0.2 dB at 25 Hz). audezeforlinux does the same with boosts: a +6 dB bass curve plays everything above 250 Hz about 7 dB quieter instead of raising the bass above full scale.
+
+With Q = 2 and bands an octave apart, neighbouring bands overlap little. Raising two neighbours by +6 dB gives about +2 dB halfway between them, not +6 dB. This comes from the factory filter design (Q = 2 is in both the coefficients and the slider record), so audezeforlinux keeps it.

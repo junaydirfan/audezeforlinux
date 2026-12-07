@@ -446,7 +446,7 @@ class MaxwellClient:
         resp = self.transport.exchange(cmd)
         if self.transport.dry_run:
             freqs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
-            bands = [{"band_index": i, "frequency_hz": f, "gain_db": 0.0, "q": 1.41} for i, f in enumerate(freqs)]
+            bands = [{"band_index": 513, "frequency_hz": f, "gain_db": 0.0, "q": f / 2.0} for f in freqs]
             return {"slot": slot, "preset_num": slot + 1, "bands": bands, "is_simulated": True}
 
         return parse_ui_eq_preset(resp, expected_slot=slot)
