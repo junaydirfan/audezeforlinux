@@ -5,6 +5,7 @@ Strictly verified and validated against safety allowlists.
 """
 
 import cmath
+import functools
 import math
 import struct
 from typing import List, Tuple, Optional, Dict, Any
@@ -85,6 +86,7 @@ EQ_BAND_FREQS = (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 EQ_SAMPLE_RATES = ((1, 44100), (2, 48000), (5, 88200), (6, 96000))  # (block rate id, Hz)
 EQ_BLOCK_TYPE = 0x0067
 EQ_FILTER_Q = 2.0
+EQ_BAND_TAG = 0x0201  # every band of the factory slider records
 EQ_OUTPUT_GAIN = 1.19
 EQ_FRAC_BITS = (23, 22, 23, 22, 23)  # b0, b1, b2, a1, a2
 EQ_GAIN_FRAC_BITS = 18
@@ -290,19 +292,15 @@ def build_write_ui_eq_command(slot: int, bands: List[Dict[str, Any]], header: Op
         header = b"\x01\x00\x00\x00\x00"
 
     raw_payload = bytearray(header)
-    STANDARD_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 
-    for i in range(10):
-        b = bands[i]
-        freq = b.get("frequency_hz", STANDARD_FREQS[i])
-        gain = float(b.get("gain_db", 0.0))
+    # Only the gains come from the caller. The rest is written as in the factory records:
+    # tag 0x0201, the band's centre, bandwidth f/2 in Hz and the filter Q, all x100.
+    for i, freq in enumerate(EQ_BAND_FREQS):
+        gain = float(bands[i].get("gain_db", 0.0))
         if not (-12.0 <= gain <= 12.0):
             raise ProtocolError(f"Band {i+1} gain out of range (-12..+12 dB): {gain}")
-        tag = b.get("band_index", 513)
-        freq_100 = int(round(freq * 100))
-        gain_100 = int(round(gain * 100))
-        q_100 = int(round(b.get("q", freq / 2.0) * 100))
-        raw_payload.extend(struct.pack("<Hiiii", tag, freq_100, gain_100, q_100, 0))
+        raw_payload.extend(struct.pack("<Hiiii", EQ_BAND_TAG, freq * 100, int(round(gain * 100)),
+                                       freq * 50, int(round(EQ_FILTER_Q * 100))))
 
     key = KEY_UI_BASE + slot
     return build_race_packet(CMD_NVDM_WRITE, struct.pack("<H", key) + bytes(raw_payload))
@@ -345,6 +343,13 @@ def _cascade_peak_db(stages: List[Tuple[float, ...]], sample_rate: int) -> float
     return 20 * math.log10(peak)
 
 
+@functools.lru_cache(maxsize=64)
+def eq_level_db(gains: Tuple[float, ...], sample_rate: int = 48000) -> float:
+    """How far (dB, <= 0) a save lowers the whole curve so its loudest point sits at 0 dB."""
+    stages = [_peaking_biquad(f, sample_rate, g) for f, g in zip(EQ_BAND_FREQS, gains)]
+    return -max(_cascade_peak_db(stages, sample_rate), 0.0)
+
+
 def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
     """
     Builds the 844-byte DSP coefficient record for a custom slot (key 0xE42C + slot).
@@ -366,7 +371,7 @@ def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
     blob = bytearray(COEFFICIENT_HEADER)
     for rate_id, sample_rate in EQ_SAMPLE_RATES:
         stages = [_peaking_biquad(f, sample_rate, g) for f, g in zip(EQ_BAND_FREQS, gains)]
-        output_gain = EQ_OUTPUT_GAIN * 10 ** (-max(_cascade_peak_db(stages, sample_rate), 0.0) / 20)
+        output_gain = EQ_OUTPUT_GAIN * 10 ** (eq_level_db(tuple(gains), sample_rate) / 20)
 
         blob += struct.pack("<HHH", rate_id, EQ_BLOCK_TYPE, len(stages))
         for index, (b0, b1, b2, a1, a2) in enumerate(stages):

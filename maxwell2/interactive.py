@@ -11,6 +11,7 @@ import sys
 import copy
 import time
 import json
+import math
 import threading
 from functools import wraps
 from typing import Optional, List, Dict, Any, Callable
@@ -31,9 +32,11 @@ from maxwell2.client import (
     LINK_DONGLE_SILENT,
     LINK_HEADSET_SILENT,
     LINK_USB_SILENT,
+    model_name,
 )
 from maxwell2.protocol import (
     PRESET_NAMES,
+    eq_level_db,
     build_write_control_command,
     SUB_NOISE_REDUCTION,
 )
@@ -637,9 +640,8 @@ class CursesTUI:
                 bx = col_start_x + band_idx * col_width
                 g = self.current_eq_bands[band_idx].get("gain_db", 0.0) if band_idx < len(self.current_eq_bands) else 0.0
 
-                # Determine if thumb falls in this tier
-                # Each tier spans a 2.5 dB window around level_db
-                is_thumb = (level_db - 1.5 <= g <= level_db + 1.5) or (level_db == 12.0 and g >= 11.0) or (level_db == -12.0 and g <= -11.0)
+                # The thumb sits on the nearest 3 dB tier; halfway values (e.g. +1.5) round up, so it is drawn once
+                is_thumb = math.floor(g / 3.0 + 0.5) * 3.0 == level_db
                 is_sel = (band_idx == self.selected_band)
 
                 if is_thumb:
@@ -691,6 +693,11 @@ class CursesTUI:
         actions_y = box_y + 14
         act_text = " [s] Save to Headset  •  [p] Cycle Preset Curve  •  [0] Reset to 0 dB  •  [e] Export JSON "
         safe_addstr(self.stdscr, actions_y, 4, act_text, self.C_DIM)
+
+        level = self.eq_level()
+        if level < -0.05 and actions_y + 1 < max_y - 3:
+            safe_addstr(self.stdscr, actions_y + 1, 4, f" Overall level {level:+.1f} dB: boosts lower everything else, "
+                        "so the loudest band sits at 0 dB and can't clip ", self.C_WARN)
 
     # --------------------------------------------------------------------------
     # VIEW 2: FIRMWARE MANAGEMENT STUDIO
@@ -780,17 +787,18 @@ class CursesTUI:
         node = getattr(self.client.transport, "hidraw_path", "/dev/hidraw1")
         is_d = getattr(self.client.transport, "is_dongle", True)
         conn = "Wireless Dongle (2.4 GHz RF)" if is_d else "Direct USB-C Cable"
+        pid = getattr(self.client.transport, "product_id", None)
+        usb_id = f"0x3329:0x{pid:04X} (Audeze LLC)" if pid is not None else "unknown"
 
-        safe_addstr(self.stdscr, start_y + 1, 4, f"Hardware Target : Audeze Maxwell 2 (Xbox / PlayStation / PC)", self.C_NORMAL)
-        safe_addstr(self.stdscr, start_y + 2, 4, f"USB VID:PID     : 0x3329:0x4B28 (Audeze LLC)", self.C_NORMAL)
+        safe_addstr(self.stdscr, start_y + 1, 4, f"Hardware Target : {model_name(pid)}", self.C_NORMAL)
+        safe_addstr(self.stdscr, start_y + 2, 4, f"USB VID:PID     : {usb_id}", self.C_NORMAL)
         safe_addstr(self.stdscr, start_y + 3, 4, f"Active HID Node : {node}", self.C_NORMAL)
         safe_addstr(self.stdscr, start_y + 4, 4, f"Transport Path  : {conn}", self.C_NORMAL)
-        safe_addstr(self.stdscr, start_y + 5, 4, f"Balance State   : NVDM 0xF702 = 0x00 (Symmetric Production Baseline)", self.C_NORMAL)
-        safe_addstr(self.stdscr, start_y + 6, 4, f"Linux Audio     : PipeWire / WirePlumber Compatible", self.C_NORMAL)
-        safe_addstr(self.stdscr, start_y + 7, 2, "└" + "─" * (box_w - 2) + "┘", self.C_DIM)
+        safe_addstr(self.stdscr, start_y + 5, 4, f"Linux Audio     : PipeWire / WirePlumber Compatible", self.C_NORMAL)
+        safe_addstr(self.stdscr, start_y + 6, 2, "└" + "─" * (box_w - 2) + "┘", self.C_DIM)
 
         # Middle Box: Backups Browser
-        bk_y = start_y + 8
+        bk_y = start_y + 7
         safe_addstr(self.stdscr, bk_y, 2, "┌─ RECENT CONFIGURATION SNAPSHOTS & BACKUPS " + "─" * (box_w - 44) + "┐", self.C_DIM)
 
         if not self.system_backups:
@@ -1092,6 +1100,10 @@ class CursesTUI:
         f_str = f"{f//1000} kHz" if f >= 1000 else f"{f} Hz"
         self.message = f"Band {f_str}: {new_g:+.1f} dB (Press 's' to write to headset)."
 
+    def eq_level(self) -> float:
+        """Overall level (dB, <= 0) the headset will play the current curve at."""
+        return eq_level_db(tuple(float(b.get("gain_db", 0.0)) for b in self.current_eq_bands[:10]))
+
     def flatten_eq(self):
         """Sets all 10 bands to 0.0 dB."""
         for b in self.current_eq_bands:
@@ -1119,6 +1131,8 @@ class CursesTUI:
             self.client.write_custom_eq(self.active_eq_slot, self.current_eq_bands, activate=True)
             self.eq_dirty = False
             self.message = f"✔ Saved & activated Custom Preset {self.active_eq_slot + 1} on headset!"
+            if self.eq_level() < -0.05:
+                self.message += f" Overall level {self.eq_level():+.1f} dB (boosts lower the rest)."
         except Exception as e:
             self.message = f"Save failed: {e}"
 

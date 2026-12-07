@@ -15,6 +15,8 @@ from maxwell2.protocol import (
     ProtocolError,
     build_coefficient_blob,
     build_race_packet,
+    build_write_ui_eq_command,
+    eq_level_db,
     build_write_coefficients_command,
     parse_nvdm_write_ack,
     parse_race_packet,
@@ -24,6 +26,8 @@ from maxwell2.protocol import (
 # Records read back from a Maxwell 2 (3329:4B28). The cut curve is the one confirmed audible.
 FLAT_SHA256 = "60dad9fcf6c0ca7db5e2c9d7fbb6e40df7c7e5f4db522bf22146931873b31152"
 CUT_SHA256 = "08a903be62f7af199014a0700a1e55d7b835db212aed7d233e543d3d0dbd0abb"
+# Factory flat slider record (0xEF01) read from the same headset: the last field of each band is Q x 100
+FLAT_SLIDERS_SHA256 = "bdc2239c86156a1f1ccb1ccfbf84cced8e5ced23e0dc3140728656019f3c28b2"
 
 
 def bands(gains):
@@ -73,6 +77,13 @@ class CoefficientBlobTests(unittest.TestCase):
         boost = response_db(blob, 1, 48000, 16000) - response_db(blob, 1, 48000, 1000)
         self.assertAlmostEqual(boost, 12.0, delta=0.5)
 
+    def test_level_reports_how_far_boosts_lower_the_curve(self):
+        self.assertEqual(eq_level_db((0.0,) * 10), 0.0)
+        self.assertEqual(eq_level_db((0, 0, 0, 0, 0, -12, -12, -12, -12, 0)), 0.0)
+        blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, 6, 0, 0, 0, 0]))
+        self.assertAlmostEqual(eq_level_db((0, 0, 0, 0, 0, 6, 0, 0, 0, 0)), response_db(blob, 1, 48000, 32), delta=0.1)
+        self.assertAlmostEqual(eq_level_db((0, 0, 0, 0, 0, 6, 0, 0, 0, 0)), -6.0, delta=0.1)
+
     def test_gain_limits_are_enforced(self):
         with self.assertRaises(ProtocolError):
             build_coefficient_blob(bands([12.5] + [0.0] * 9))
@@ -84,6 +95,15 @@ class CoefficientBlobTests(unittest.TestCase):
             validate_coefficient_blob(bytes(blob))
         with self.assertRaises(ProtocolError):
             build_write_coefficients_command(0, bytes(blob))
+
+    def test_flat_sliders_match_device_record(self):
+        record = build_write_ui_eq_command(1, bands([0.0] * 10))[8:]
+        self.assertEqual(hashlib.sha256(record).hexdigest(), FLAT_SLIDERS_SHA256)
+
+    def test_sliders_take_only_gains_from_the_caller(self):
+        # A hand-written profile with a filter-style Q, or none, still gets the factory band layout
+        loose = [{"gain_db": 3.0, "q": 1.41, "band_index": i} for i in range(10)]
+        self.assertEqual(build_write_ui_eq_command(0, loose), build_write_ui_eq_command(0, bands([3.0] * 10)))
 
     def test_write_ack_rejection(self):
         ack = build_race_packet(0x0A0D, struct.pack("<BH", 1, KEY_COEFF_BASE))

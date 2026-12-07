@@ -102,6 +102,10 @@ def run_doctor() -> Dict[str, Any]:
     if not rule_installed:
         rule_detail, rule_advice = "Not installed in /etc/udev/rules.d/", \
             "Run './audezeforlinux setup-udev' to configure automatically"
+    elif not os.access(UDEV_DEST_PATH, os.R_OK):
+        # Older setup-udev installed the rule root-only (0600): udev applies it, but doctor can't check it
+        rule_detail = f"{UDEV_DEST_PATH} (installed, but only root can read it, so it can't be checked)"
+        rule_advice = f"Run 'sudo chmod 644 {UDEV_DEST_PATH}', or './audezeforlinux setup-udev' again"
     elif not rule_current:
         rule_detail = f"{UDEV_DEST_PATH} (out of date: the app can't reset a stuck dongle)"
         rule_advice = ("Run './audezeforlinux setup-udev' again: the new rule lets the app reset a dongle that "
@@ -268,7 +272,8 @@ def setup_udev() -> Tuple[bool, str]:
             tf.write(UDEV_RULE_CONTENT)
             tmp_path = tf.name
 
-        cmd = f"sudo cp {tmp_path} {UDEV_DEST_PATH} && sudo udevadm control --reload-rules && sudo udevadm trigger"
+        # install -m 644: the tempfile is 0600, and doctor (run as the user) has to be able to read the rule
+        cmd = f"sudo install -m 644 {tmp_path} {UDEV_DEST_PATH} && sudo udevadm control --reload-rules && sudo udevadm trigger"
         print(f"[*] Root permission required to write {UDEV_DEST_PATH}.")
         ret = os.system(cmd)
         if os.path.exists(tmp_path):

@@ -139,6 +139,28 @@ class SilentDeviceStatusTests(unittest.TestCase):
         self.assertTrue(MaxwellClient(Transport(dry_run=True)).get_status()["device_responding"])
 
 
+class SystemViewTests(unittest.TestCase):
+    def render_system_lines(self, transport):
+        tui = CursesTUI(None, mock.Mock(transport=transport))
+        tui.system_backups = []
+        lines = []
+        with mock.patch("maxwell2.interactive.safe_addstr", lambda _s, _y, _x, text, *a: lines.append(text)):
+            tui.render_system_view(40, 120, 0)
+        return lines
+
+    def test_system_view_shows_the_connected_model(self):
+        # Issue #11: a Maxwell 1 Xbox dongle was shown as a Maxwell 2 (0x4B28)
+        transport = mock.Mock(hidraw_path="/dev/hidraw2", is_dongle=True, product_id=0x4B18)
+        lines = self.render_system_lines(transport)
+        self.assertIn("Hardware Target : Maxwell 1 (Xbox Dongle)", lines)
+        self.assertIn("USB VID:PID     : 0x3329:0x4B18 (Audeze LLC)", lines)
+        self.assertFalse(any("0x4B28" in l or "Balance" in l for l in lines))
+
+    def test_system_view_without_a_known_device(self):
+        lines = self.render_system_lines(mock.Mock(hidraw_path=None, is_dongle=True, product_id=None))
+        self.assertIn("USB VID:PID     : unknown", lines)
+
+
 class DeviceSelectionTests(unittest.TestCase):
     DONGLE = {"path": "/dev/hidraw1", "pid": 0x4B28, "is_dongle": True, "model": "dongle"}
     HEADSET = {"path": "/dev/hidraw2", "pid": 0x4B2E, "is_dongle": False, "model": "headset"}

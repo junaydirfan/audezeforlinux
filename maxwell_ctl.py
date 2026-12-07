@@ -130,7 +130,7 @@ def format_plain_eq(eq_data: dict) -> str:
     lines.append("=" * 60)
     lines.append(f"  CUSTOM EQ PROFILE (Preset {slot + 1} / Slot {slot})")
     lines.append("=" * 60)
-    lines.append(f"  {'Band':<6} | {'Frequency':<12} | {'Gain (dB)':<12} | {'Q':<8}")
+    lines.append(f"  {'Band':<6} | {'Frequency':<12} | {'Gain (dB)':<12} | {'Width (Hz)':<10}")
     lines.append("  " + "-" * 46)
 
     for idx, band in enumerate(eq_data.get("bands", []), 1):
@@ -138,8 +138,8 @@ def format_plain_eq(eq_data: dict) -> str:
         freq_str = f"{freq:.0f} Hz" if freq < 1000 else f"{freq/1000:.1f} kHz"
         gain = band.get("gain_db", 0.0)
         gain_str = f"{gain:+.1f} dB"
-        q = band.get("q", 1.41)
-        lines.append(f"  {idx:<6} | {freq_str:<12} | {gain_str:<12} | {q:<8.2f}")
+        width = band.get("q", freq / 2)  # the record's "q" field is the bandwidth in Hz (f/2), not the filter Q
+        lines.append(f"  {idx:<6} | {freq_str:<12} | {gain_str:<12} | {width:<10.1f}")
 
     lines.append("=" * 60)
     return "\n".join(lines)
