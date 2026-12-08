@@ -7,6 +7,7 @@ import tempfile
 import unittest
 from unittest import mock
 
+from maxwell2.backup import load_backup
 from maxwell2.client import MaxwellClient
 from maxwell2.protocol import (
     EQ_BAND_FREQS,
@@ -202,6 +203,15 @@ class WriteCustomEqTests(unittest.TestCase):
         with self.assertRaises(ProtocolError):
             self.client.write_custom_eq(0, self.curve)
         self.assertEqual(self.device.nvdm[KEY_COEFF_BASE], bytes(844))
+
+    def test_backup_restores_the_exact_previous_curve(self):
+        original = build_coefficient_blob(bands([-6.0] * 5 + [2.0] * 5))
+        self.device.nvdm[KEY_COEFF_BASE + 2] = original
+        res = self.client.write_custom_eq(2, self.curve)
+        saved = load_backup(res["backup_file"])["state"]
+        self.client.write_custom_eq(2, saved["previous_eq"]["bands"],
+                                    coefficients=bytes.fromhex(saved["previous_coefficients_hex"]))
+        self.assertEqual(self.device.nvdm[KEY_COEFF_BASE + 2], original)
 
     def test_numeric_preset_string_is_accepted(self):
         self.client.set_preset("3")

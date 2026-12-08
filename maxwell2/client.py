@@ -486,18 +486,21 @@ class MaxwellClient:
         if active != preset_idx:
             raise RuntimeError(f"Preset change verification failed: expected {preset_idx}, got {active}")
 
-    def write_custom_eq(self, slot: int, bands: List[Dict[str, Any]], activate: bool = True) -> Dict[str, Any]:
+    def write_custom_eq(self, slot: int, bands: List[Dict[str, Any]], activate: bool = True,
+                        coefficients: Optional[bytes] = None) -> Dict[str, Any]:
         """
         Saves a 10-band custom EQ to a slot (0..3): the DSP coefficients that shape the sound
         (NVDM key 0xE42C + slot) and the slider record the UI reads back (0xEF00 + slot).
         Takes a pre-write backup snapshot, restores the coefficients if the save fails, and
         optionally activates the custom preset so the DSP loads the new curve.
+        coefficients writes a saved record as is (restoring a backup) instead of building one from bands.
         """
         if not (0 <= slot <= 3):
             raise ValueError(f"Custom EQ slot must be 0..3 (representing Presets 1..4), got {slot}")
 
         # Build first, so that invalid bands are refused before the device is touched
-        blob = build_coefficient_blob(bands)
+        blob = build_coefficient_blob(bands) if coefficients is None else coefficients
+        validate_coefficient_blob(blob)
         ui_cmd = build_write_ui_eq_command(slot, bands)
 
         # 1. Snapshot previous state

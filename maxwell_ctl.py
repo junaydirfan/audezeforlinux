@@ -182,7 +182,7 @@ def main():
     # eq custom <slot> [--file profile.json] [--export out.json]
     eq_custom = eq_sub.add_parser("custom", help="View, import, or export custom 10-band EQ")
     eq_custom.add_argument("slot", type=int, choices=[1, 2, 3, 4], help="Custom preset slot number (1..4)")
-    eq_custom.add_argument("--file", help="JSON profile to write to the slot")
+    eq_custom.add_argument("--file", help="JSON profile, or a backup file ('backup list') to undo a save, to write to the slot")
     eq_custom.add_argument("--export", help="Save the slot's current EQ profile to a JSON file")
 
     # 4. sidetone
@@ -532,9 +532,14 @@ def main():
             elif args.command == "eq" and args.eq_action == "custom":
                 slot_idx = args.slot - 1  # 0..3
                 if args.file:
-                    with open(args.file, "r", encoding="utf-8") as f:
-                        profile = json.load(f)
-                    res = client.write_custom_eq(slot_idx, profile["bands"])
+                    profile = load_backup(args.file)
+                    saved = profile.get("state", {})
+                    coefficients = None
+                    if "previous_eq" in saved:  # a pre-save backup: put back the exact curve it replaced
+                        profile = saved["previous_eq"]
+                        if saved.get("previous_coefficients_hex"):
+                            coefficients = bytes.fromhex(saved["previous_coefficients_hex"])
+                    res = client.write_custom_eq(slot_idx, profile["bands"], coefficients=coefficients)
                     dry = " [DRY-RUN]" if res.get("dry_run") else ""
                     print(f"[+] Saved and activated Custom Preset {args.slot}{dry}")
                     print(f"    Backup saved to: {res['backup_file']}")
