@@ -43,6 +43,7 @@ from maxwell2.protocol import (
 from maxwell2.firmware import (
     FIRMWARE_CATALOG,
     get_firmware_diagnostics,
+    track_from_pid,
     FirmwarePackage,
     FotaEngine,
     FotaSafetyError,
@@ -734,8 +735,9 @@ class CursesTUI:
 
         # Middle Box: Official Changelog Browser
         cl_y = start_y + 7
-        releases = FIRMWARE_CATALOG.get("maxwell2", {}).get("releases", [])
-        safe_addstr(self.stdscr, cl_y, 2, "┌─ OFFICIAL MAXWELL 2 CHANGELOG BROWSER (↑/↓ to scroll releases) " + "─" * (box_w - 65) + "┐", self.C_DIM)
+        releases = self.fw_catalog()["releases"]
+        title = f"┌─ {self.fw_catalog()['model'].upper()} CHANGELOG (↑/↓ to scroll releases) "
+        safe_addstr(self.stdscr, cl_y, 2, title + "─" * (box_w - 1 - len(title)) + "┐", self.C_DIM)
 
         # Release selector row
         sel_str = ""
@@ -956,7 +958,7 @@ class CursesTUI:
         # VIEW 2: FIRMWARE MANAGEMENT
         # ----------------------------------------------------------------------
         elif self.active_tab == 2:
-            releases = FIRMWARE_CATALOG.get("maxwell2", {}).get("releases", [])
+            releases = self.fw_catalog()["releases"]
             if ch in (curses.KEY_UP, ord('k'), curses.KEY_LEFT):
                 self.fw_selected_release = max(0, self.fw_selected_release - 1)
             elif ch in (curses.KEY_DOWN, ord('j'), curses.KEY_RIGHT):
@@ -967,7 +969,10 @@ class CursesTUI:
             elif ch in (ord('f'), ord('F')):
                 self.message = "Live flashing is disabled until verified. Simulate: ./audezeforlinux firmware flash <file.bin> --dry-run"
             elif ch in (ord('c'), ord('C')):
-                self.message = "Firmware is verified up to date with official release v1.0.5.7.4."
+                self.message = (f"Latest known {self.fw_catalog()['model']} release: {self.fw_catalog()['current_stable']}. "
+                                "'./audezeforlinux firmware check' asks Audeze online.")
+                if self.fw_catalog() is FIRMWARE_CATALOG["maxwell1"]:
+                    self.message += " Flashing a Maxwell 1 isn't supported here: kats1123/maxwell-balance-and-firmware-tool (Windows) can."
 
         # ----------------------------------------------------------------------
         # VIEW 3: SYSTEM & BACKUPS
@@ -1099,6 +1104,10 @@ class CursesTUI:
         f = STANDARD_FREQS[self.selected_band]
         f_str = f"{f//1000} kHz" if f >= 1000 else f"{f} Hz"
         self.message = f"Band {f_str}: {new_g:+.1f} dB (Press 's' to write to headset)."
+
+    def fw_catalog(self) -> Dict[str, Any]:
+        """Firmware catalog of the connected model, Maxwell 2 when its USB id doesn't say."""
+        return FIRMWARE_CATALOG[track_from_pid(getattr(self.client.transport, "product_id", None)) or "maxwell2"]
 
     def eq_level(self) -> float:
         """Overall level (dB, <= 0) the headset will play the current curve at."""

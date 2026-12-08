@@ -201,6 +201,9 @@ audezeforlinux eq custom 1
 # Export Slot 1, edit the gain_db values, then save and activate the curve
 audezeforlinux eq custom 1 --export curve.json
 audezeforlinux eq custom 1 --file curve.json
+
+# Undo a save: write back the exact curve it replaced (file names from 'backup list')
+audezeforlinux eq custom 1 --file backup_write_custom_eq_slot_1_<time>.json
 ```
 
 ### 3. Hardware Audio Controls
