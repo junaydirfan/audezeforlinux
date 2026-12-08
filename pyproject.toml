@@ -24,6 +24,9 @@ audezeforlinux = "maxwell_ctl:main"
 afl = "maxwell_ctl:main"
 maxwell-ctl = "maxwell_ctl:main"
 
+[tool.setuptools]
+py-modules = ["maxwell_ctl"]  # the CLI entry points live here, outside the maxwell2 package
+
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["maxwell2*"]

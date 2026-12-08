@@ -104,6 +104,13 @@ cd audezeforlinux
 ```
 *(Unplug and replug the USB dongle once after running `setup-udev`).*
 
+**Arch Linux:** build the package instead. It installs `afl` system-wide along with the udev rule, so you can skip `setup-udev` and `install-system`. (It isn't on the AUR yet, because AUR sign-ups are paused.)
+```bash
+git clone https://github.com/junaydirfan/audezeforlinux.git
+cd audezeforlinux/packaging/aur && makepkg -si
+```
+Replug the dongle after installing.
+
 ### 2. Launch the Interactive Studio Dashboard
 ```bash
 afl              # short for: audezeforlinux dashboard

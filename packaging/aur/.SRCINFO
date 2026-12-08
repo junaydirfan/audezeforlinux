@@ -1,0 +1,20 @@
+pkgbase = audezeforlinux-git
+	pkgdesc = Control Audeze Maxwell and Maxwell 2 headsets on Linux: presets, EQ, sidetone, chat mix, firmware
+	pkgver = r0
+	pkgrel = 1
+	url = https://github.com/junaydirfan/audezeforlinux
+	arch = any
+	license = MIT
+	makedepends = git
+	makedepends = python-build
+	makedepends = python-installer
+	makedepends = python-setuptools
+	makedepends = python-wheel
+	depends = python
+	optdepends = python-rich: coloured tables and EQ graphs
+	provides = audezeforlinux
+	conflicts = audezeforlinux
+	source = audezeforlinux::git+https://github.com/junaydirfan/audezeforlinux.git
+	sha256sums = SKIP
+
+pkgname = audezeforlinux-git

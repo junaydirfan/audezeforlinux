@@ -1,0 +1,35 @@
+# Maintainer: Junaid Irfan
+
+pkgname=audezeforlinux-git
+_name=audezeforlinux
+pkgver=r0
+pkgrel=1
+pkgdesc="Control Audeze Maxwell and Maxwell 2 headsets on Linux: presets, EQ, sidetone, chat mix, firmware"
+arch=('any')
+url="https://github.com/junaydirfan/audezeforlinux"
+license=('MIT')
+depends=('python')
+makedepends=('git' 'python-build' 'python-installer' 'python-setuptools' 'python-wheel')
+optdepends=('python-rich: coloured tables and EQ graphs')
+provides=("$_name")
+conflicts=("$_name")
+source=("$_name::git+$url.git")
+sha256sums=('SKIP')
+
+pkgver() {
+  cd "$_name"
+  printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+  cd "$_name"
+  python -m build --wheel --no-isolation
+}
+
+package() {
+  cd "$_name"
+  python -m installer --destdir="$pkgdir" dist/*.whl
+  # Lets the logged-in user reach the headset without root, and reset a stuck dongle
+  install -Dm644 udev/70-audeze-maxwell.rules "$pkgdir/usr/lib/udev/rules.d/70-audeze-maxwell.rules"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
