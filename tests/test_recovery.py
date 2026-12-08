@@ -426,6 +426,18 @@ class CliAndDoctorTests(unittest.TestCase):
         self.assertIn("only root can read it", udev["detail"])
         self.assertIn(f"sudo chmod 644 {rule.name}", udev["advice"])
 
+    def test_packaged_rule_counts_when_etc_has_none(self):
+        # Issue #13: an AUR package installs the rule under /usr/lib/udev/rules.d
+        repo_rule = os.path.join(os.path.dirname(__file__), "..", "udev", "70-audeze-maxwell.rules")
+        with mock.patch.object(system, "UDEV_DEST_PATH", "/nonexistent/70-audeze-maxwell.rules"), \
+                mock.patch.object(system, "UDEV_PACKAGED_PATH", repo_rule), \
+                mock.patch("maxwell2.transport.list_maxwell_devices", return_value=[]), \
+                mock.patch("maxwell2.events.recent_events", return_value=[]), \
+                mock.patch.object(system.subprocess, "run", return_value=mock.Mock(returncode=1)):
+            udev = system.run_doctor()["udev_rule"]
+        self.assertTrue(udev["status"])
+        self.assertEqual(udev["detail"], repo_rule)
+
     def test_setup_udev_installs_a_world_readable_rule(self):
         with mock.patch.object(system.os, "geteuid", return_value=1000), \
                 mock.patch.object(system.os, "system", return_value=0) as run:

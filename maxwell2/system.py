@@ -42,6 +42,7 @@ SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="3329", ATTR{idPro
 """
 
 UDEV_DEST_PATH = "/etc/udev/rules.d/70-audeze-maxwell.rules"
+UDEV_PACKAGED_PATH = "/usr/lib/udev/rules.d/70-audeze-maxwell.rules"  # where a distro package puts it
 
 
 def udev_rule_allows_reset(path: str) -> bool:
@@ -97,21 +98,23 @@ def run_doctor() -> Dict[str, Any]:
     }
 
     # 3. Udev rule installation
-    rule_installed = os.path.exists(UDEV_DEST_PATH)
-    rule_current = rule_installed and udev_rule_allows_reset(UDEV_DEST_PATH)
+    # A rule in /etc overrides a packaged one (AUR) of the same name, so that's the one in effect
+    rule_path = UDEV_DEST_PATH if os.path.exists(UDEV_DEST_PATH) else UDEV_PACKAGED_PATH
+    rule_installed = os.path.exists(rule_path)
+    rule_current = rule_installed and udev_rule_allows_reset(rule_path)
     if not rule_installed:
         rule_detail, rule_advice = "Not installed in /etc/udev/rules.d/", \
             "Run './audezeforlinux setup-udev' to configure automatically"
-    elif not os.access(UDEV_DEST_PATH, os.R_OK):
+    elif not os.access(rule_path, os.R_OK):
         # Older setup-udev installed the rule root-only (0600): udev applies it, but doctor can't check it
-        rule_detail = f"{UDEV_DEST_PATH} (installed, but only root can read it, so it can't be checked)"
-        rule_advice = f"Run 'sudo chmod 644 {UDEV_DEST_PATH}', or './audezeforlinux setup-udev' again"
+        rule_detail = f"{rule_path} (installed, but only root can read it, so it can't be checked)"
+        rule_advice = f"Run 'sudo chmod 644 {rule_path}', or './audezeforlinux setup-udev' again"
     elif not rule_current:
-        rule_detail = f"{UDEV_DEST_PATH} (out of date: the app can't reset a stuck dongle)"
+        rule_detail = f"{rule_path} (out of date: the app can't reset a stuck dongle)"
         rule_advice = ("Run './audezeforlinux setup-udev' again: the new rule lets the app reset a dongle that "
                        "stopped answering, instead of you replugging it")
     else:
-        rule_detail, rule_advice = UDEV_DEST_PATH, "Active"
+        rule_detail, rule_advice = rule_path, "Active"
     results["udev_rule"] = {"status": rule_current, "detail": rule_detail, "advice": rule_advice}
 
     # 4. Device detection & permissions
