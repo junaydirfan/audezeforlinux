@@ -104,7 +104,7 @@ cd audezeforlinux
 ```
 *(Unplug and replug the USB dongle once after running `setup-udev`).*
 
-**Arch Linux:** build the package instead. It installs `afl` system-wide along with the udev rule, so you can skip `setup-udev` and `install-system`. (It isn't on the AUR yet, because AUR sign-ups are paused.)
+**Arch Linux:** build the package instead. It installs `afl` system-wide along with the udev rule, so you can skip `setup-udev`. Run `afl install-system` only if you want a menu entry. (It isn't on the AUR yet, because AUR sign-ups are paused.)
 ```bash
 git clone https://github.com/junaydirfan/audezeforlinux.git
 cd audezeforlinux/packaging/aur && makepkg -si
