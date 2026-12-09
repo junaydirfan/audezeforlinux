@@ -261,6 +261,10 @@ def main():
             print(format_doctor_report(report))
         return
 
+    if args.dry_run and args.command in ("setup-udev", "install-system"):
+        print(f"[DRY-RUN] '{args.command}' installs files; nothing was changed.")
+        return
+
     if args.command == "setup-udev":
         from maxwell2.system import setup_udev
         ok, msg = setup_udev()

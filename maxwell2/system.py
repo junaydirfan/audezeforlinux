@@ -288,24 +288,32 @@ def setup_udev() -> Tuple[bool, str]:
 
 
 def install_desktop_integration(repo_dir: str) -> Tuple[bool, str]:
-    """Creates a desktop launcher entry and user PATH symlink."""
+    """Creates a desktop launcher entry and, for a git checkout, user PATH symlinks in ~/.local/bin."""
     local_bin = os.path.expanduser("~/.local/bin")
     os.makedirs(local_bin, exist_ok=True)
     symlink_path = os.path.join(local_bin, "audezeforlinux")
 
     source_exec = os.path.join(repo_dir, "audezeforlinux")
-    if os.path.exists(symlink_path) or os.path.islink(symlink_path):
+    if os.path.exists(source_exec):  # git checkout: link the repo's launcher script
+        if os.path.exists(symlink_path) or os.path.islink(symlink_path):
+            try:
+                os.unlink(symlink_path)
+            except Exception:
+                pass
         try:
+            os.symlink(source_exec, symlink_path)
+        except Exception as e:
+            return False, f"Failed to create symlink: {e}"
+        note = f" and symlink to {symlink_path}.\n{install_short_command(local_bin, source_exec)}"
+    else:
+        # Installed as a package (AUR, pip): its commands are already on PATH, so no symlinks.
+        # Issue #13: earlier versions left a dangling link here pointing into site-packages.
+        if os.path.islink(symlink_path) and not os.path.exists(symlink_path):
             os.unlink(symlink_path)
-        except Exception:
-            pass
-
-    try:
-        os.symlink(source_exec, symlink_path)
-    except Exception as e:
-        return False, f"Failed to create symlink: {e}"
-
-    short_note = install_short_command(local_bin, source_exec)
+        source_exec = shutil.which("audezeforlinux")
+        if not source_exec:
+            return False, "Can't find the 'audezeforlinux' command on PATH: install the package or run this from the repository."
+        note = "."
 
     apps_dir = os.path.expanduser("~/.local/share/applications")
     os.makedirs(apps_dir, exist_ok=True)
@@ -314,7 +322,7 @@ def install_desktop_integration(repo_dir: str) -> Tuple[bool, str]:
     desktop_entry = f"""[Desktop Entry]
 Name=Audeze for Linux
 Comment=Studio control dashboard and firmware manager for Audeze Maxwell headsets
-Exec=sh -c "{symlink_path} dashboard"
+Exec="{source_exec}" dashboard
 Terminal=true
 Type=Application
 Categories=AudioVideo;Audio;AudioVideoEditing;
@@ -324,7 +332,7 @@ Icon=audio-headphones
     with open(desktop_file, "w") as f:
         f.write(desktop_entry)
 
-    return True, f"✔ Installed desktop launcher to {desktop_file} and symlink to {symlink_path}.\n{short_note}"
+    return True, f"✔ Installed desktop launcher to {desktop_file} (runs {source_exec}){note}"
 
 
 SHORT_COMMAND = "afl"

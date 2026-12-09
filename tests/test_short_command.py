@@ -52,11 +52,64 @@ class InstallShortCommandTests(unittest.TestCase):
         self.assertFalse(os.path.lexists(os.path.join(self.bin, "afl")))
 
 
+class InstallDesktopIntegrationTests(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.bin = os.path.join(self.tmp.name, "usr-bin")
+        os.makedirs(self.bin)
+        env = mock.patch.dict(os.environ, {"HOME": self.tmp.name, "PATH": self.bin})
+        env.start()
+        self.addCleanup(env.stop)
+        self.local_link = os.path.join(self.tmp.name, ".local", "bin", "audezeforlinux")
+        self.desktop = os.path.join(self.tmp.name, ".local", "share", "applications", "audezeforlinux.desktop")
+
+    def exec_line(self):
+        with open(self.desktop) as f:
+            return next(l for l in f if l.startswith("Exec="))
+
+    def test_package_install_launches_the_installed_command(self):
+        # Issue #13: from site-packages there is no repo script, only the package's console scripts
+        installed = os.path.join(self.bin, "audezeforlinux")
+        with open(installed, "w") as f:
+            f.write("#!/bin/sh\n")
+        os.chmod(installed, 0o755)
+        os.makedirs(os.path.dirname(self.local_link))
+        os.symlink(os.path.join(self.tmp.name, "site-packages", "audezeforlinux"), self.local_link)  # old dangling link
+        ok, _ = system.install_desktop_integration(os.path.join(self.tmp.name, "site-packages"))
+        self.assertTrue(ok)
+        self.assertEqual(self.exec_line(), f'Exec="{installed}" dashboard\n')
+        self.assertFalse(os.path.lexists(self.local_link))
+
+    def test_package_install_without_the_command_fails_instead_of_writing_a_dead_launcher(self):
+        ok, _ = system.install_desktop_integration(os.path.join(self.tmp.name, "site-packages"))
+        self.assertFalse(ok)
+        self.assertFalse(os.path.exists(self.desktop))
+
+    def test_checkout_links_the_repo_script_and_launches_it_directly(self):
+        repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(repo)
+        script = os.path.join(repo, "audezeforlinux")
+        open(script, "w").close()
+        ok, _ = system.install_desktop_integration(repo)
+        self.assertTrue(ok)
+        self.assertEqual(os.path.realpath(self.local_link), os.path.realpath(script))
+        self.assertEqual(self.exec_line(), f'Exec="{script}" dashboard\n')
+
+
 class CommandLineTests(unittest.TestCase):
 
     def run_cli(self, *args):
         return subprocess.run([sys.executable, CLI, *args], cwd=REPO, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=30)
+
+    def test_dry_run_install_system_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as home, mock.patch.dict(os.environ, {"HOME": home}):
+            out = self.run_cli("--dry-run", "install-system")
+            self.assertEqual(out.returncode, 0)
+            self.assertIn("nothing was changed", out.stdout)
+            self.assertEqual(os.listdir(home), [])
 
     def test_db_is_an_alias_for_dashboard(self):
         out = self.run_cli("db", "--help")
