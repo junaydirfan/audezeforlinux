@@ -220,8 +220,8 @@ Standard 10 Graphic Bands:
 9. 8000 Hz (8 kHz)
 10. 16000 Hz (16 kHz)
 
-#### 2. DSP Biquad Coefficients (`0xE42C + slot`) [CONFIRMED on Maxwell 2 3329:4B28]
-This record is what shapes the sound: writing only the slider record changes nothing audible. A flat record regenerated from the layout below matches the device byte for byte.
+#### 2. DSP Biquad Coefficients (`0xE42C + slot`) [CONFIRMED on Maxwell 2 3329:4B28 and Maxwell 1 3329:4B18]
+This record is what shapes the sound: writing only the slider record changes nothing audible. A flat record regenerated from the layout below matches the device byte for byte, and so does a boosted custom preset saved by Audeze's Windows app on a Maxwell 1 (issue #11).
 
 Fixed size: **844 bytes**: header `04 00 00 00`, then one 210-byte block per sample rate.
 
@@ -239,10 +239,10 @@ Each block holds:
 
 Each word is a signed 24-bit value stored in 4 bytes as `mid hi 00 lo`. For example, `ff 7f 00 ff` is `0x7FFFFF`, which is 1.0 with 23 fractional bits.
 
-The stages are RBJ peaking filters at the 10 graphic band centers with Q = 2. The slider record's `q` field is the bandwidth in Hz (f/2), not the filter Q. In a flat record, stage 0's numerator is scaled by 1/1.19 and the gain word is 1.19, so the net level is 0 dB. Curves that boost must be lowered as a whole, and numerators that overflow the word range are scaled down and made up in the gain word.
+The stages are RBJ peaking filters at the 10 graphic band centers with Q = 2. The slider record's `q` field is the bandwidth in Hz (f/2), not the filter Q. In a flat record, stage 0's numerator is scaled by 1/1.19 and the gain word is 1.19, so the net level is 0 dB. Boosts play at full level: Audeze's app does not lower the curve, so +7 dB sliders play up to about +7 dB above flat. Numerators that overflow the word range are scaled down and made up in the gain word. The stages are ordered by gain, highest first; bands with equal gain keep their frequency order.
 
-Other keys seen on Maxwell 2: `0xE42A` is an 844-byte non-flat curve, and `0xE429` and `0xE42B` are 124-byte one-stage records in the same format. Their purpose is unknown, and they don't change with the active preset. The factory presets' filters are not in this key range.
+Other keys seen on Maxwell 2: `0xE42A` is an 844-byte non-flat curve, and `0xE429` and `0xE42B` are 124-byte one-stage records in the same format. They don't change with the active preset. On the Maxwell 1, firmware research (kats1123/maxwell-firmware-research, `AUDIO.md`) found that `0xE42A` is the headset's per-source tuning, copied from `0xF704` (wireless) or `0xF705` (USB-C). The factory presets' filters are not in this key range.
 
-`0xE42A` is the only curve on the headset that Audeze designed, so it shows their conventions. At 48 kHz it has a 2nd-order high-pass and 9 cut-only peaking stages at free frequencies with Q between 1.0 and 2.35. Its gain word lowers the whole curve so the loudest point sits at about 0 dB (+0.2 dB at 25 Hz). audezeforlinux does the same with boosts: a +6 dB bass curve plays everything above 250 Hz about 7 dB quieter instead of raising the bass above full scale.
+At 48 kHz `0xE42A` has a 2nd-order high-pass and 9 cut-only peaking stages at free frequencies with Q between 1.0 and 2.35, and its gain word puts the loudest point at about 0 dB. Being the headset's tuning rather than a custom preset, it says nothing about how custom presets are levelled. An earlier version of audezeforlinux assumed it did and lowered boosted curves, which made them quieter than Audeze's app (issue #11).
 
 With Q = 2 and bands an octave apart, neighbouring bands overlap little. Raising two neighbours by +6 dB gives about +2 dB halfway between them, not +6 dB. This comes from the factory filter design (Q = 2 is in both the coefficients and the slider record), so audezeforlinux keeps it.

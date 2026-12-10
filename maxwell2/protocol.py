@@ -4,8 +4,6 @@ Implements the Airoha RACE protocol over 62-byte USB HID reports.
 Strictly verified and validated against safety allowlists.
 """
 
-import cmath
-import functools
 import math
 import struct
 from typing import List, Tuple, Optional, Dict, Any
@@ -90,7 +88,6 @@ EQ_BAND_TAG = 0x0201  # every band of the factory slider records
 EQ_OUTPUT_GAIN = 1.19
 EQ_FRAC_BITS = (23, 22, 23, 22, 23)  # b0, b1, b2, a1, a2
 EQ_GAIN_FRAC_BITS = 18
-EQ_RESPONSE_POINTS = 400
 
 # Safety limits
 MAX_CHAT_MIX = 20
@@ -330,33 +327,13 @@ def _peaking_biquad(freq: float, sample_rate: int, gain_db: float) -> Tuple[floa
     )
 
 
-def _cascade_peak_db(stages: List[Tuple[float, ...]], sample_rate: int) -> float:
-    """Highest level (dB) of the cascaded response between 20 Hz and 20 kHz."""
-    peak = 0.0
-    for step in range(EQ_RESPONSE_POINTS):
-        freq = 20 * 1000 ** (step / (EQ_RESPONSE_POINTS - 1))
-        z = cmath.exp(-2j * math.pi * freq / sample_rate)
-        level = 1.0
-        for b0, b1, b2, a1, a2 in stages:
-            level *= abs((b0 + b1 * z + b2 * z * z) / (1 + a1 * z + a2 * z * z))
-        peak = max(peak, level)
-    return 20 * math.log10(peak)
-
-
-@functools.lru_cache(maxsize=64)
-def eq_level_db(gains: Tuple[float, ...], sample_rate: int = 48000) -> float:
-    """How far (dB, <= 0) a save lowers the whole curve so its loudest point sits at 0 dB."""
-    stages = [_peaking_biquad(f, sample_rate, g) for f, g in zip(EQ_BAND_FREQS, gains)]
-    return -max(_cascade_peak_db(stages, sample_rate), 0.0)
-
-
 def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
     """
     Builds the 844-byte DSP coefficient record for a custom slot (key 0xE42C + slot).
 
     Layout: 4-byte header, then one 210-byte block per sample rate holding a 6-byte block header,
-    10 biquad stages and a gain word. Curves that boost are lowered as a whole so the peak sits
-    at 0 dB, because the DSP has no headroom above full scale.
+    10 biquad stages and a gain word. Written as Audeze's app writes it (byte for byte, from a
+    Maxwell 1 record, issue #11): boosts play at full level, stages ordered by gain, highest first.
     """
     if len(bands) != 10:
         raise ProtocolError(f"EQ must contain exactly 10 bands, got {len(bands)}")
@@ -368,10 +345,11 @@ def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
             raise ProtocolError(f"Band {i+1} gain out of range (-12..+12 dB): {gain}")
         gains.append(gain)
 
+    order = sorted(range(len(gains)), key=lambda i: -gains[i])  # stable: equal gains keep frequency order
     blob = bytearray(COEFFICIENT_HEADER)
     for rate_id, sample_rate in EQ_SAMPLE_RATES:
-        stages = [_peaking_biquad(f, sample_rate, g) for f, g in zip(EQ_BAND_FREQS, gains)]
-        output_gain = EQ_OUTPUT_GAIN * 10 ** (eq_level_db(tuple(gains), sample_rate) / 20)
+        stages = [_peaking_biquad(EQ_BAND_FREQS[i], sample_rate, gains[i]) for i in order]
+        output_gain = EQ_OUTPUT_GAIN
 
         blob += struct.pack("<HHH", rate_id, EQ_BLOCK_TYPE, len(stages))
         for index, (b0, b1, b2, a1, a2) in enumerate(stages):

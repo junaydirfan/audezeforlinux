@@ -36,7 +36,6 @@ from maxwell2.client import (
 )
 from maxwell2.protocol import (
     PRESET_NAMES,
-    eq_level_db,
     build_write_control_command,
     SUB_NOISE_REDUCTION,
 )
@@ -695,11 +694,6 @@ class CursesTUI:
         act_text = " [s] Save to Headset  •  [p] Cycle Preset Curve  •  [0] Reset to 0 dB  •  [e] Export JSON "
         safe_addstr(self.stdscr, actions_y, 4, act_text, self.C_DIM)
 
-        level = self.eq_level()
-        if level < -0.05 and actions_y + 1 < max_y - 3:
-            safe_addstr(self.stdscr, actions_y + 1, 4, f" Overall level {level:+.1f} dB: boosts lower everything else, "
-                        "so the loudest band sits at 0 dB and can't clip ", self.C_WARN)
-
     # --------------------------------------------------------------------------
     # VIEW 2: FIRMWARE MANAGEMENT STUDIO
     # --------------------------------------------------------------------------
@@ -1109,10 +1103,6 @@ class CursesTUI:
         """Firmware catalog of the connected model, Maxwell 2 when its USB id doesn't say."""
         return FIRMWARE_CATALOG[track_from_pid(getattr(self.client.transport, "product_id", None)) or "maxwell2"]
 
-    def eq_level(self) -> float:
-        """Overall level (dB, <= 0) the headset will play the current curve at."""
-        return eq_level_db(tuple(float(b.get("gain_db", 0.0)) for b in self.current_eq_bands[:10]))
-
     def flatten_eq(self):
         """Sets all 10 bands to 0.0 dB."""
         for b in self.current_eq_bands:
@@ -1140,8 +1130,6 @@ class CursesTUI:
             self.client.write_custom_eq(self.active_eq_slot, self.current_eq_bands, activate=True)
             self.eq_dirty = False
             self.message = f"✔ Saved & activated Custom Preset {self.active_eq_slot + 1} on headset!"
-            if self.eq_level() < -0.05:
-                self.message += f" Overall level {self.eq_level():+.1f} dB (boosts lower the rest)."
         except Exception as e:
             self.message = f"Save failed: {e}"
 

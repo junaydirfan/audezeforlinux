@@ -17,16 +17,19 @@ from maxwell2.protocol import (
     build_coefficient_blob,
     build_race_packet,
     build_write_ui_eq_command,
-    eq_level_db,
     build_write_coefficients_command,
     parse_nvdm_write_ack,
     parse_race_packet,
     validate_coefficient_blob,
 )
 
-# Records read back from a Maxwell 2 (3329:4B28). The cut curve is the one confirmed audible.
+# Records read back from a Maxwell 2 (3329:4B28). The cut curve is the one confirmed audible
+# (its stages since reordered by gain, as Audeze's app writes them).
 FLAT_SHA256 = "60dad9fcf6c0ca7db5e2c9d7fbb6e40df7c7e5f4db522bf22146931873b31152"
-CUT_SHA256 = "08a903be62f7af199014a0700a1e55d7b835db212aed7d233e543d3d0dbd0abb"
+CUT_SHA256 = "9f25daa3b738130b8d00fd25f7ad1d8b3d73782cdc8fe34344323e2731b47dfb"
+# Issue #11: a custom preset Audeze's Windows app saved on a Maxwell 1 (3329:4B18), and its sliders
+AUDEZE_APP_SHA256 = "4568df99c2814ee15279ca7dfc9dd75c12a2265479bd9eeda15c1fc30ba74cbc"
+AUDEZE_APP_GAINS = [5.0, 3.0, 1.0, 2.0, 6.0, 2.0, 1.0, 3.0, 6.0, 7.0]
 # Factory flat slider record (0xEF01) read from the same headset: the last field of each band is Q x 100
 FLAT_SLIDERS_SHA256 = "bdc2239c86156a1f1ccb1ccfbf84cced8e5ced23e0dc3140728656019f3c28b2"
 
@@ -65,25 +68,21 @@ class CoefficientBlobTests(unittest.TestCase):
         blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, -12, -12, -12, -12, 0]))
         self.assertEqual(hashlib.sha256(blob).hexdigest(), CUT_SHA256)
 
-    def test_extreme_curves_keep_shape_and_stay_below_full_scale(self):
+    def test_matches_a_record_written_by_audezes_app(self):
+        blob = build_coefficient_blob(bands(AUDEZE_APP_GAINS))
+        self.assertEqual(hashlib.sha256(blob).hexdigest(), AUDEZE_APP_SHA256)
+
+    def test_extreme_curves_still_encode(self):
         for gains in ([12.0] * 10, [-12.0] * 10, [12, -12, 12, -12, 12, -12, 12, -12, 12, -12],
                       [0, 0, 0, 0, 0, 0, 0, 0, 0, 12]):
             blob = build_coefficient_blob(bands(gains))
             validate_coefficient_blob(blob)
-            levels = [response_db(blob, 1, 48000, 20 * 1000 ** (i / 299)) for i in range(300)]
-            self.assertLessEqual(max(levels), 0.05)
 
-    def test_boost_is_relative_to_lowered_curve(self):
+    def test_boost_plays_at_full_level(self):
+        # Issue #11: lowering the whole curve made custom presets quieter than Audeze's app
         blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, 0, 0, 0, 0, 12]))
-        boost = response_db(blob, 1, 48000, 16000) - response_db(blob, 1, 48000, 1000)
-        self.assertAlmostEqual(boost, 12.0, delta=0.5)
-
-    def test_level_reports_how_far_boosts_lower_the_curve(self):
-        self.assertEqual(eq_level_db((0.0,) * 10), 0.0)
-        self.assertEqual(eq_level_db((0, 0, 0, 0, 0, -12, -12, -12, -12, 0)), 0.0)
-        blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, 6, 0, 0, 0, 0]))
-        self.assertAlmostEqual(eq_level_db((0, 0, 0, 0, 0, 6, 0, 0, 0, 0)), response_db(blob, 1, 48000, 32), delta=0.1)
-        self.assertAlmostEqual(eq_level_db((0, 0, 0, 0, 0, 6, 0, 0, 0, 0)), -6.0, delta=0.1)
+        self.assertAlmostEqual(response_db(blob, 1, 48000, 16000), 12.0, delta=0.5)
+        self.assertAlmostEqual(response_db(blob, 1, 48000, 1000), 0.0, delta=0.1)
 
     def test_gain_limits_are_enforced(self):
         with self.assertRaises(ProtocolError):
