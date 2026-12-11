@@ -52,7 +52,7 @@ A unified 4-tab keyboard and mouse-driven terminal studio. Monitor real-time bat
 ### Horizontal 10-Band Graphic Equalizer
 A true DAW-style horizontal graphic EQ (32 Hz to 16 kHz). Tune in precision ±0.5 dB steps (-12.0 dB to +12.0 dB), cycle pre-tuned audiophile targets (*Harman Target*, *FPS Footsteps*, *Bass Boost*, *V-Shape*, *Vocal Clarity*), and write custom curves directly to headset hardware NVDM memory.
 
-Curves are saved exactly as Audeze's own app saves them, so a preset sounds as loud as one made on Windows. Boosts raise those bands above flat, so very large boosts can distort on loud tracks; cut other bands instead if they do.
+Curves use the same record format as Audeze's own app, but with wider filters, so neighbouring sliders add up to what they show. The same sliders therefore sound stronger here than in Audeze's Windows app. Boosts raise those bands above flat, so very large boosts can distort on loud tracks; cut other bands instead if they do. Slots saved before this change keep their old curve until you re-save them (`[s]` in EQ Studio).
 
 **Keybindings:** `←`/`→` select frequency · `↑`/`↓` gain dB · `1`–`4` custom slots · `s` save to hardware
 

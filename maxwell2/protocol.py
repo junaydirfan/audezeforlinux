@@ -83,7 +83,8 @@ COEFFICIENT_HEADER = b"\x04\x00\x00\x00"
 EQ_BAND_FREQS = (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)
 EQ_SAMPLE_RATES = ((1, 44100), (2, 48000), (5, 88200), (6, 96000))  # (block rate id, Hz)
 EQ_BLOCK_TYPE = 0x0067
-EQ_FILTER_Q = 2.0
+EQ_FILTER_Q = 2.0  # Audeze's: in every slider record, and in the curves its app and the factory write
+AFL_FILTER_Q = 1.41  # afl's curves: an octave wide, so neighbouring sliders add up to what they show
 EQ_BAND_TAG = 0x0201  # every band of the factory slider records
 EQ_OUTPUT_GAIN = 1.19
 EQ_FRAC_BITS = (23, 22, 23, 22, 23)  # b0, b1, b2, a1, a2
@@ -312,11 +313,11 @@ def _encode_coefficient(value: float, frac_bits: int) -> bytes:
     return struct.pack("<HH", word >> 8, (word & 0xFF) << 8)
 
 
-def _peaking_biquad(freq: float, sample_rate: int, gain_db: float) -> Tuple[float, ...]:
+def _peaking_biquad(freq: float, sample_rate: int, gain_db: float, q: float) -> Tuple[float, ...]:
     """RBJ peaking filter, normalised to a0 = 1. Returns (b0, b1, b2, a1, a2)."""
     amp = 10 ** (gain_db / 40)
     omega = 2 * math.pi * freq / sample_rate
-    alpha = math.sin(omega) / (2 * EQ_FILTER_Q)
+    alpha = math.sin(omega) / (2 * q)
     a0 = 1 + alpha / amp
     return (
         (1 + alpha * amp) / a0,
@@ -327,13 +328,14 @@ def _peaking_biquad(freq: float, sample_rate: int, gain_db: float) -> Tuple[floa
     )
 
 
-def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
+def build_coefficient_blob(bands: List[Dict[str, Any]], q: float = AFL_FILTER_Q) -> bytes:
     """
     Builds the 844-byte DSP coefficient record for a custom slot (key 0xE42C + slot).
 
     Layout: 4-byte header, then one 210-byte block per sample rate holding a 6-byte block header,
-    10 biquad stages and a gain word. Written as Audeze's app writes it (byte for byte, from a
-    Maxwell 1 record, issue #11): boosts play at full level, stages ordered by gain, highest first.
+    10 biquad stages and a gain word. Written as Audeze's app writes it (byte for byte with
+    q=EQ_FILTER_Q, from a Maxwell 1 record, issue #11): boosts play at full level, stages ordered by
+    gain, highest first. afl uses wider filters (AFL_FILTER_Q), so curves sound as strong as the sliders.
     """
     if len(bands) != 10:
         raise ProtocolError(f"EQ must contain exactly 10 bands, got {len(bands)}")
@@ -348,7 +350,7 @@ def build_coefficient_blob(bands: List[Dict[str, Any]]) -> bytes:
     order = sorted(range(len(gains)), key=lambda i: -gains[i])  # stable: equal gains keep frequency order
     blob = bytearray(COEFFICIENT_HEADER)
     for rate_id, sample_rate in EQ_SAMPLE_RATES:
-        stages = [_peaking_biquad(EQ_BAND_FREQS[i], sample_rate, gains[i]) for i in order]
+        stages = [_peaking_biquad(EQ_BAND_FREQS[i], sample_rate, gains[i], q) for i in order]
         output_gain = EQ_OUTPUT_GAIN
 
         blob += struct.pack("<HHH", rate_id, EQ_BLOCK_TYPE, len(stages))
