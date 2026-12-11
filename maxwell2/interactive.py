@@ -47,7 +47,37 @@ from maxwell2.firmware import (
     FotaEngine,
     FotaSafetyError,
 )
-from maxwell2.backup import create_backup, list_backups
+from maxwell2.backup import DEFAULT_CONFIG_DIR, create_backup, list_backups
+
+SETTINGS_FILE = os.path.join(DEFAULT_CONFIG_DIR, "settings.json")
+
+# name: (text, highlight, secondary text, faint secondary). Curses color numbers: 0 black, 2 green,
+# 3 yellow, 5 magenta, 6 cyan, 7 white; -1 is the terminal's own color, readable on any background.
+THEMES = {
+    "studio": (7, 7, 7, True),
+    "terminal": (-1, -1, -1, False),  # for transparent or light terminals: no faint text
+    "ocean": (6, 6, -1, False),
+    "amber": (3, 3, -1, False),
+    "forest": (2, 2, -1, False),
+    "rose": (5, 5, -1, False),
+}
+DEFAULT_THEME = "studio"
+
+
+def load_theme() -> str:
+    """The theme saved by the dashboard's [v] key, or the default."""
+    try:
+        with open(SETTINGS_FILE) as f:
+            name = json.load(f).get("theme")
+    except (OSError, ValueError, AttributeError):
+        return DEFAULT_THEME
+    return name if name in THEMES else DEFAULT_THEME
+
+
+def save_theme(name: str):
+    os.makedirs(os.path.dirname(SETTINGS_FILE), exist_ok=True)
+    with open(SETTINGS_FILE, "w") as f:
+        json.dump({"theme": name}, f)
 
 STANDARD_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 
@@ -180,6 +210,7 @@ class CursesTUI:
         self.C_ACTIVE = 0
         self.C_WARN = 0
         self.C_SUCCESS = 0
+        self.theme = DEFAULT_THEME
 
     def init_curses_terminal(self):
         """Initializes terminal colors and settings."""
@@ -196,24 +227,43 @@ class CursesTUI:
         if curses.has_colors():
             curses.start_color()
             curses.use_default_colors()
-            curses.init_pair(1, curses.COLOR_WHITE, -1)   # Normal
-            curses.init_pair(2, curses.COLOR_BLACK, curses.COLOR_WHITE) # Reverse / Highlight
-            curses.init_pair(3, curses.COLOR_WHITE, -1)   # Dim
-            curses.init_pair(4, curses.COLOR_BLACK, curses.COLOR_WHITE) # Active indicator
+        self.apply_theme(load_theme())
 
-            self.C_NORMAL = curses.color_pair(1)
-            self.C_HEADER = curses.color_pair(2) | curses.A_BOLD
-            self.C_DIM = curses.color_pair(3) | curses.A_DIM
-            self.C_ACTIVE = curses.color_pair(2) | curses.A_BOLD
-            self.C_WARN = curses.color_pair(1) | curses.A_BOLD
-            self.C_SUCCESS = curses.color_pair(2) | curses.A_BOLD
-        else:
+    def apply_theme(self, name: str):
+        """Sets the text styles from THEMES; a terminal without colors gets plain attributes."""
+        self.theme = name if name in THEMES else DEFAULT_THEME
+        if not curses.has_colors():
             self.C_NORMAL = curses.A_NORMAL
             self.C_HEADER = curses.A_REVERSE | curses.A_BOLD
             self.C_DIM = curses.A_DIM
             self.C_ACTIVE = curses.A_REVERSE | curses.A_BOLD
             self.C_WARN = curses.A_BOLD
             self.C_SUCCESS = curses.A_REVERSE
+            return
+        text, accent, secondary, faint = THEMES[self.theme]
+        curses.init_pair(1, text, -1)
+        curses.init_pair(3, secondary, -1)
+        if accent == -1:
+            curses.init_pair(2, -1, -1)
+            highlight = curses.color_pair(2) | curses.A_REVERSE
+        else:
+            curses.init_pair(2, curses.COLOR_BLACK, accent)
+            highlight = curses.color_pair(2)
+        self.C_NORMAL = curses.color_pair(1)
+        self.C_HEADER = self.C_ACTIVE = self.C_SUCCESS = highlight | curses.A_BOLD
+        self.C_DIM = curses.color_pair(3) | (curses.A_DIM if faint else 0)
+        self.C_WARN = curses.color_pair(1) | curses.A_BOLD
+
+    def cycle_theme(self):
+        """Switches to the next theme and remembers it for the next launch."""
+        names = list(THEMES)
+        self.apply_theme(names[(names.index(self.theme) + 1) % len(names)])
+        try:
+            save_theme(self.theme)
+            note = ""
+        except OSError as e:
+            note = f" (not saved: {e})"
+        self.message = f"Theme: {self.theme}{note}. Press [v] for the next one."
 
     def load_initial_hardware_state(self):
         """Fetches full state from headset with fallback defaults."""
@@ -823,6 +873,10 @@ class CursesTUI:
         """Renders bottom message box and contextual key shortcuts."""
         box_y = max_y - 3
         safe_addstr(self.stdscr, box_y, 0, "┌" + "─" * (max_x - 2) + "┐", self.C_DIM)
+        theme_label = f" [v] Theme: {self.theme} "
+        theme_x = max_x - len(theme_label) - 2
+        safe_addstr(self.stdscr, box_y, theme_x, theme_label, self.C_DIM)
+        self.click_regions.append(ClickableRegion(box_y, theme_x, theme_x + len(theme_label), self.cycle_theme, "Theme"))
         safe_addstr(self.stdscr, box_y + 1, 0, "│", self.C_DIM)
 
         msg = self.message[:max_x - 4]
@@ -872,6 +926,10 @@ class CursesTUI:
         # Direct tab jump keys: 1..4 (when outside Tab 1)
         if self.active_tab != 1 and ch in (ord('1'), ord('2'), ord('3'), ord('4')):
             self.set_tab(int(chr(ch)) - 1)
+            return
+
+        if ch in (ord('v'), ord('V')):
+            self.cycle_theme()
             return
 
         # Refresh hardware status

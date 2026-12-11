@@ -185,3 +185,30 @@ class DeviceSelectionTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ThemeTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from maxwell2 import interactive
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.interactive = interactive
+        self.path = f"{tmp.name}/sub/settings.json"
+        patcher = mock.patch.object(interactive, "SETTINGS_FILE", self.path)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_v_cycles_and_remembers_the_theme(self):
+        tui = CursesTUI(None, client=None)
+        with mock.patch.object(curses, "has_colors", return_value=False):
+            tui.handle_input(ord("v"))
+        self.assertEqual(tui.theme, list(self.interactive.THEMES)[1])
+        self.assertEqual(self.interactive.load_theme(), tui.theme)
+
+    def test_a_bad_settings_file_falls_back_to_the_default(self):
+        import os
+        os.makedirs(os.path.dirname(self.path))
+        for content in ("not json", '["list"]', '{"theme": "nope"}'):
+            with open(self.path, "w") as f:
+                f.write(content)
+            self.assertEqual(self.interactive.load_theme(), self.interactive.DEFAULT_THEME)

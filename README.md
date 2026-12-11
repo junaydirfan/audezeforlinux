@@ -41,7 +41,9 @@ Every feature is designed around safe, low-latency communication over Linux `hid
 ### Interactive Live Studio Dashboard (TUI)
 A unified 4-tab keyboard and mouse-driven terminal studio. Monitor real-time battery status, live mic mute switch, dongle firmware, and toggle all 10 onboard presets and hardware sliders in real-time.
 
-**Keybindings:** `Tab` switch views · `↑`/`↓` row cursor · `←`/`→` adjust sliders · `Enter` toggle
+**Keybindings:** `Tab` switch views · `↑`/`↓` row cursor · `←`/`→` adjust sliders · `Enter` toggle · `v` theme
+
+**Themes:** `v` cycles *studio* (default), *terminal*, *ocean*, *amber*, *forest* and *rose*, and the dashboard remembers your choice. On a transparent or light terminal, use *terminal*: it draws in your terminal's own colors and uses no faint text.
 
 <p align="center">
   <img src="docs/assets/db.png" width="800" alt="Controls Studio Preview">
