@@ -56,13 +56,19 @@ from maxwell2.fota import (
 FIRMWARE_CATALOG = {
     "maxwell2": {
         "model": "Audeze Maxwell 2 (Xbox / PlayStation / PC)",
-        "current_stable": "v1.0.5.7.4",
+        "current_stable": "v1.0.5.9.1",
         "releases": [
+            {
+                "version": "v1.0.5.9.1",
+                "date": "2026-11-10",
+                "notes": "Modified: Updated master EQ for frequency response; increased master output gain; increased gain over USB and over the dongle on PlayStation. Fixed: A bug that could stop dongle pairing from working.",
+                "latest": True,
+            },
             {
                 "version": "v1.0.5.7.4",
                 "date": "2026-08-20",
                 "notes": "Modified: Sidetone adjustments to reduce noise with sidetone off.",
-                "latest": True,
+                "latest": False,
             },
             {
                 "version": "v1.0.5.7",
@@ -173,6 +179,10 @@ KNOWN_PACKAGE_TRACKS: Dict[str, str] = {
     "2d5149fc5859c8c437b83fe2d4b83b8068ab9d9038ae61704c73640be90c6f9a": "maxwell2_anc",  # Maxwell2ANC_PS_headset_v1.0.5.6.bin
     "6eee723fda209d91744381a2b1f6c41b3df4d6e045f6038e7766b5d450b20259": "maxwell2",  # Maxwell2_XBOX_dongle_v1.0.5.7.4.bin
     "a3c3d54183628dee68655aef204ece820b49fed6f8aaaffbd3407672b01afe4a": "maxwell2",  # Maxwell2_XBOX_headset_v1.0.5.7.4.bin
+    "852d6ff68ba5e3416716282239923b1d64d66d9fc7dd628d70f3d5daf6698557": "maxwell2",  # Maxwell2_XBOX_dongle_v1.0.5.9.1.bin
+    "4425229094b8fe4b11d63e261228e932d86cd7b9f3597bf9224a70b017f4f263": "maxwell2",  # Maxwell2_XBOX_headset_v1.0.5.9.1.bin
+    "131b5fded0a2bc5317539d83c7a8e9286813ed48a9ad1bf24747fc1d0e2a2840": "maxwell2",  # Maxwell2_PS_dongle_v1.0.5.9.1.bin
+    "1cc3f9be91e5ea521d96fc8a3c1d7f8c5c32685827eafc598349999f7055150d": "maxwell2",  # Maxwell2_PS_headset_v1.0.5.9.1.bin
 }
 
 
@@ -1561,7 +1571,12 @@ def format_firmware_inspect_plain(info: Dict[str, Any]) -> str:
     lines.append(f"│  File Size                 : {info.get('file_size_kb', 0)} KB ({info.get('file_size_bytes', 0)} bytes)             │")
     lines.append(f"│  Embedded Firmware Version : {info.get('version_string', 'Unknown'):<38} │")
     lines.append(f"│  Target Chip Identifier    : {info.get('chip_id', 'Unknown'):<38} │")
-    flash_s = "Supported" if info.get("live_flash_supported") else "Not supported (dry-run only)"
+    if info.get("live_flash_supported"):
+        flash_s = "Supported"
+    elif info.get("chip_id") in FOTA_EXPERIMENTAL_CHIPS:
+        flash_s = "Experimental (--experimental)"
+    else:
+        flash_s = "Not supported (dry-run only)"
     lines.append(f"│  Live Flash Support        : {flash_s:<38} │")
     lines.append(f"│  Firmware Track            : {info.get('firmware_track', 'unknown'):<38} │")
     lines.append(f"│  Reference Design Name     : {info.get('design_name', 'Unknown'):<38} │")
