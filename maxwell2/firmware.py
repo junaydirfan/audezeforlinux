@@ -1322,10 +1322,20 @@ class FotaEngine:
 
         # 7. Wait for the device to come back and report the new version
         self.phase = "install"
-        verification = self._verify_installed_version(progress_callback, reboot_seen=self.reboot_seen)
-        if verification["verification"] == "confirmed":
-            self.phase = "restore"
-            self.eq_restore = self._restore_custom_eq()
+        try:
+            verification = self._verify_installed_version(progress_callback, reboot_seen=self.reboot_seen)
+            if verification["verification"] == "confirmed":
+                self.phase = "restore"
+                self.eq_restore = self._restore_custom_eq()
+        except KeyboardInterrupt:
+            # The commit went out: the caller must not report this as "nothing written"
+            self.cancelled = True
+            raise FotaInterruptedError(
+                "Stopped waiting, but the update was already sent: the device installs it on its own. Do NOT "
+                "unplug or power it off; wait a few minutes, then run 'firmware status'"
+                + (f" (settings were saved to {self.backup_file})." if self.backup_file else "."),
+                self.pages_written, self.total_pages,
+            )
         return self._result(pre, start, verification["verification"], verification["reported_version"])
 
     def _result(self, pre: Dict[str, Any], start: float, verification: str, reported: Optional[str],

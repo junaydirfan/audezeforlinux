@@ -740,6 +740,13 @@ class TestTransferFaults(FotaTestCase):
         with self.assertRaisesRegex(FotaInterruptedError, "Do NOT unplug"):
             engine.execute()
 
+        # Ctrl-C while waiting for the device to install: the commit is out, so never "nothing written".
+        engine, node, _ = self.setup_engine()
+        with mock.patch.object(engine, "_verify_installed_version", side_effect=KeyboardInterrupt), \
+                self.assertRaisesRegex(FotaInterruptedError, "Do NOT unplug"):
+            engine.execute()
+        self.assertTrue(node.committed)
+
     def test_custom_eq_restored_after_update(self):
         # Seen on a Maxwell 2 headset: the update reset the custom EQ slots to flat.
         freqs = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
