@@ -36,6 +36,7 @@ from maxwell2.client import (
 )
 from maxwell2.protocol import (
     PRESET_NAMES,
+    build_coefficient_blob,
     build_write_control_command,
     SUB_NOISE_REDUCTION,
 )
@@ -1115,7 +1116,7 @@ class CursesTUI:
 
     @requires_hardware
     def select_eq_slot(self, slot_idx: int):
-        """Loads custom slot from hardware."""
+        """Loads a custom slot and plays it, so the curve being edited is the one being heard."""
         self.active_eq_slot = slot_idx
         if self.status.get("device_responding") is False:
             return  # every EQ read would only wait out its timeouts
@@ -1123,9 +1124,19 @@ class CursesTUI:
             raw_eq = self.client.read_custom_eq(self.active_eq_slot)
             self.current_eq_bands = copy.deepcopy(raw_eq.get("bands", []))
             self.eq_dirty = False
-            self.message = f"Loaded Custom Preset {slot_idx + 1} from headset memory."
         except Exception as e:
             self.message = f"Failed to load slot {slot_idx + 1}: {e}"
+            return
+        self.activate_preset(7 + slot_idx)
+        if self.status.get("preset", {}).get("index") != 7 + slot_idx:
+            return  # activate_preset's message says why it couldn't switch
+        self.message = f"✔ Custom Preset {slot_idx + 1} loaded and playing."
+        try:
+            # A record saved by afl before PR #17 was level-lowered: its boosts play as a volume drop
+            if self.client.read_coefficients(slot_idx) != build_coefficient_blob(self.current_eq_bands):
+                self.message += " Its stored curve doesn't match its sliders (older afl save): press [s] to re-save it."
+        except Exception:
+            pass  # the check is advice only; the slot is loaded and playing
 
     def select_band(self, band_idx: int):
         """Selects frequency band."""

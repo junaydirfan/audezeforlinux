@@ -111,6 +111,34 @@ class HardwareStateTests(unittest.TestCase):
 
 
 class SilentDeviceStatusTests(unittest.TestCase):
+    def test_choosing_an_eq_slot_plays_it_and_flags_an_outdated_record(self):
+        from maxwell2.protocol import build_coefficient_blob
+        flat = [{"band_index": 513, "frequency_hz": f, "gain_db": 0.0, "q": f / 2.0}
+                for f in (32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000)]
+
+        class SlotClient:
+            def __init__(self, stored):
+                self.stored, self.selected = stored, []
+
+            def read_custom_eq(self, slot):
+                return {"bands": flat}
+
+            def set_preset(self, index):
+                self.selected.append(index)
+                return {"preset": {"index": index}}
+
+            def read_coefficients(self, slot):
+                return self.stored
+
+        for stored, outdated in ((build_coefficient_blob(flat), False), (b"older afl record", True)):
+            client = SlotClient(stored)
+            tui = CursesTUI(None, client)
+            tui.handle_input(ord("\t"))  # EQ Studio
+            tui.handle_input(ord("3"))
+            self.assertEqual(client.selected, [9])  # custom slot 3 is preset 9
+            self.assertIn("playing", tui.message)
+            self.assertEqual("re-save" in tui.message, outdated)
+
     def test_get_status_flags_defaults_when_device_is_silent(self):
         class SilentTransport:
             dry_run = False
