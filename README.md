@@ -61,7 +61,7 @@ Curves are saved exactly as Audeze's own app saves them, so a preset sounds as l
 </p>
 
 ### Firmware Diagnostics & Pre-Flight Flasher
-Live dual-node telemetry monitoring Dongle & Headset version parity, battery safety reserve (>= 50%), and transport routes. Browse the complete official Maxwell 2 changelog (`v1.0.5.7.4` to `v1.0.2.49`) with keyboard scrolling, and inspect and verify official firmware packages, including the separate **Maxwell 2 ANC** firmware track.
+Live dual-node telemetry monitoring Dongle & Headset version parity, battery safety reserve (>= 50%), and transport routes. Browse the complete official Maxwell 2 changelog (`v1.0.5.9.1` to `v1.0.2.49`) with keyboard scrolling, and inspect and verify official firmware packages, including the separate **Maxwell 2 ANC** firmware track.
 
 > **Firmware flashing is dry-run only for now.** Maxwell 2 firmware targets the Airoha AB1565_ULL2 (dongle) and AB1585 (headset) chips. The FOTA transfer hasn't been verified against the official updater on any chip, so live flashing is refused until USB captures confirm it. When it is enabled, flashing will fail closed: it refuses unless the version, firmware track, route and battery can all be read, asks for extra confirmation on downgrades, and reads the version back afterwards. Regular and ANC Maxwell 2 firmware use the same chips but are not interchangeable: the tool refuses to flash or recommend firmware from the wrong track.
 

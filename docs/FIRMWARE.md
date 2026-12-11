@@ -37,7 +37,7 @@ The Audeze Maxwell and its dongle run **Airoha (MediaTek) AB15xx** System-on-Chi
 | `AB1565_ULL2_DONGLE` | Maxwell 2 dongle | **Experimental** (`--experimental`) |
 | `AB1585_Headset` | Maxwell 2 headset | **Experimental** (`--experimental`) |
 
-The Maxwell 2 ids come from the official Maxwell 2 packages (v1.0.5.7.4 and the v1.0.2.60.2 rollback) published in Audeze's `maxwell-2-fw.json` list. The container format below parses and verifies on them.
+The Maxwell 2 ids come from the official Maxwell 2 packages (v1.0.5.9.1, v1.0.5.7.4 and the v1.0.2.60.2 rollback) published in Audeze's `maxwell-2-fw.json` list. The container format below parses and verifies on them.
 
 "Experimental" means that the update commands in section 3.1 answer correctly on a real Maxwell 2 (both chips, read-only requests), but a complete update has not been run through yet. No chip is marked verified (`KNOWN_CHIP_IDS`), so a live update needs `--experimental`. AB1568 (Maxwell 1) packages are refused for live flashing, and so are packages with an unrecognised or missing chip id.
 

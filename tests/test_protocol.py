@@ -265,9 +265,10 @@ class TestCommandBuildersAndParsers(unittest.TestCase):
         from maxwell2.firmware import FirmwarePackage, FotaSimulator, check_available_updates
 
         # Test catalog
-        chk = check_available_updates("v1.0.5.7.4")
+        chk = check_available_updates("v1.0.5.9.1", online=False)
         self.assertTrue(chk["is_up_to_date"])
-        self.assertEqual(chk["latest_available"], "v1.0.5.7.4")
+        self.assertEqual(chk["latest_available"], "v1.0.5.9.1")
+        self.assertFalse(check_available_updates("v1.0.5.7.4", online=False)["is_up_to_date"])
 
         # Build synthetic package
         p1 = b"PARTITION_BOOTLOADER_" * 20
@@ -452,7 +453,7 @@ class TestCommandBuildersAndParsers(unittest.TestCase):
             self.assertEqual(fw.check_available_updates("v1.0.6.1", online=True)["status"], "UP TO DATE")
 
         with mock.patch.object(fw, "fetch_official_release", side_effect=OSError("timed out")):
-            chk = fw.check_available_updates("v1.0.5.7.4", online=True)
+            chk = fw.check_available_updates("v1.0.5.9.1", online=True)
             self.assertEqual(chk["status"], "MATCHES OFFLINE BASELINE")
             self.assertIn("timed out", chk["notice"])
 
