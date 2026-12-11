@@ -11,6 +11,7 @@ from maxwell2.backup import load_backup
 from maxwell2.client import MaxwellClient
 from maxwell2.protocol import (
     EQ_BAND_FREQS,
+    EQ_FILTER_Q,
     KEY_COEFF_BASE,
     KEY_UI_BASE,
     ProtocolError,
@@ -61,15 +62,15 @@ def response_db(blob, block, sample_rate, freq):
 
 class CoefficientBlobTests(unittest.TestCase):
     def test_flat_matches_device_record(self):
-        blob = build_coefficient_blob(bands([0.0] * 10))
+        blob = build_coefficient_blob(bands([0.0] * 10), q=EQ_FILTER_Q)
         self.assertEqual(hashlib.sha256(blob).hexdigest(), FLAT_SHA256)
 
     def test_cut_matches_verified_record(self):
-        blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, -12, -12, -12, -12, 0]))
+        blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, -12, -12, -12, -12, 0]), q=EQ_FILTER_Q)
         self.assertEqual(hashlib.sha256(blob).hexdigest(), CUT_SHA256)
 
     def test_matches_a_record_written_by_audezes_app(self):
-        blob = build_coefficient_blob(bands(AUDEZE_APP_GAINS))
+        blob = build_coefficient_blob(bands(AUDEZE_APP_GAINS), q=EQ_FILTER_Q)
         self.assertEqual(hashlib.sha256(blob).hexdigest(), AUDEZE_APP_SHA256)
 
     def test_extreme_curves_still_encode(self):
@@ -83,6 +84,12 @@ class CoefficientBlobTests(unittest.TestCase):
         blob = build_coefficient_blob(bands([0, 0, 0, 0, 0, 0, 0, 0, 0, 12]))
         self.assertAlmostEqual(response_db(blob, 1, 48000, 16000), 12.0, delta=0.5)
         self.assertAlmostEqual(response_db(blob, 1, 48000, 1000), 0.0, delta=0.1)
+
+    def test_neighbouring_sliders_add_up_to_what_they_show(self):
+        # Audeze's narrow filters give about +4.5 dB between two +6 dB sliders; afl's reach the slider value
+        for between in (45, 90, 180, 1400, 2800, 5600):
+            self.assertGreaterEqual(response_db(build_coefficient_blob(bands([6.0] * 10)), 1, 48000, between), 6.0)
+            self.assertLess(response_db(build_coefficient_blob(bands([6.0] * 10), q=EQ_FILTER_Q), 1, 48000, between), 5.0)
 
     def test_gain_limits_are_enforced(self):
         with self.assertRaises(ProtocolError):

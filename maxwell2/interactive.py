@@ -36,6 +36,7 @@ from maxwell2.client import (
 )
 from maxwell2.protocol import (
     PRESET_NAMES,
+    EQ_FILTER_Q,
     build_coefficient_blob,
     build_write_control_command,
     SUB_NOISE_REDUCTION,
@@ -1132,8 +1133,10 @@ class CursesTUI:
             return  # activate_preset's message says why it couldn't switch
         self.message = f"✔ Custom Preset {slot_idx + 1} loaded and playing."
         try:
-            # A record saved by afl before PR #17 was level-lowered: its boosts play as a volume drop
-            if self.client.read_coefficients(slot_idx) != build_coefficient_blob(self.current_eq_bands):
+            # afl's wider curve, or Audeze's own: anything else is a level-lowered save from afl before PR #17
+            stored = self.client.read_coefficients(slot_idx)
+            if stored not in (build_coefficient_blob(self.current_eq_bands),
+                              build_coefficient_blob(self.current_eq_bands, q=EQ_FILTER_Q)):
                 self.message += " Its stored curve doesn't match its sliders (older afl save): press [s] to re-save it."
         except Exception:
             pass  # the check is advice only; the slot is loaded and playing
